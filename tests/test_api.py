@@ -1,17 +1,9 @@
 """API 端到端测试:登记 → 试算 → 签发全流程。"""
 from fractions import Fraction
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-
-
-@pytest.fixture()
-def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "test.db"))
-    with TestClient(app) as c:
-        yield c
 
 
 # ------------------------------------------------------------------ 辅助

@@ -110,6 +110,9 @@ def _plan_out(conn: sqlite3.Connection, plan_id: int) -> PlanOut:
         """,
         (plan_id,),
     ).fetchall()
+    # num/den 以十进制文本存储(可超出 int64),读出时还原为任意精度 int,
+    # 再交给 Fraction 精确构造;响应里 numerator/denominator 仍为 JSON 整数。
+    parsed_terms = [(t["image_id"], t["name"], int(t["num"]), int(t["den"])) for t in terms]
     return PlanOut(
         id=plan["id"],
         grid_id=plan["grid_id"],
@@ -122,13 +125,13 @@ def _plan_out(conn: sqlite3.Connection, plan_id: int) -> PlanOut:
         },
         terms=[
             PlanTermOut(
-                image_id=t["image_id"],
-                image_name=t["name"],
-                numerator=t["num"],
-                denominator=t["den"],
-                coefficient=str(Fraction(t["num"], t["den"])),
+                image_id=image_id,
+                image_name=name,
+                numerator=num,
+                denominator=den,
+                coefficient=str(Fraction(num, den)),
             )
-            for t in terms
+            for image_id, name, num, den in parsed_terms
         ],
     )
 
@@ -373,10 +376,12 @@ def reconstruct(grid_id: int, body: ReconstructionRequest) -> PlanOut:
                 (plan_id, exposure_id),
             )
         for cand, coef, _ in used:
+            # 分子 / 分母可能超出有符号 64 位,统一以十进制文本写入;
+            # Fraction 已约分且 denominator 恒正,读回后系数与试算完全一致。
             conn.execute(
                 "INSERT INTO plan_terms (plan_id, image_id, num, den)"
                 " VALUES (?, ?, ?, ?)",
-                (plan_id, cand["id"], coef.numerator, coef.denominator),
+                (plan_id, cand["id"], str(coef.numerator), str(coef.denominator)),
             )
         return _plan_out(conn, plan_id)
 
